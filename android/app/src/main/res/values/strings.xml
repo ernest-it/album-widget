@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Album Widget</string>
+    <string name="widget_hint">Tap to choose an album</string>
+    <string name="widget_description">Shows the photo you last viewed in your album</string>
+</resources>

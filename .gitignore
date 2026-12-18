@@ -1,0 +1,12 @@
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.kotlin/
+ios/*.xcodeproj
+ios/build/
+ios/Payload/
+ios/*.ipa
+ios/PhotoWidget/Info.plist
+ios/**/*.entitlements
+.DS_Store
