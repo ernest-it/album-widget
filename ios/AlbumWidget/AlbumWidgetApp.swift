@@ -73,8 +73,10 @@ struct SetupView: View {
 /// The album: swipe through, and the widget follows.
 struct ViewerView: View {
     @EnvironmentObject private var album: Album
+    @Environment(\.scenePhase) private var scenePhase
     @State private var current: String?
     @State private var notice: String?
+    @State private var cropping: Photo?
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -105,11 +107,34 @@ struct ViewerView: View {
         }
         .contentShape(Rectangle())
         .contextMenu {
+            Button("Crop for widget", systemImage: "crop") {
+                cropping = album.photos.first { $0.id == current }
+            }
             Button("Refresh album", systemImage: "arrow.clockwise") { refresh(silent: false) }
+            // Setting: how often new album photos are sent to the app and widget.
+            Picker(selection: $album.syncHours) {
+                Text("Off").tag(0)
+                Text("Every hour").tag(1)
+                Text("Every 6 hours").tag(6)
+                Text("Once a day").tag(24)
+            } label: {
+                Label("Check for new photos", systemImage: "clock.arrow.2.circlepath")
+            }
+            .pickerStyle(.menu)
             Button("Change album", systemImage: "photo.on.rectangle", role: .destructive) { album.clear() }
+        }
+        .fullScreenCover(item: $cropping) { photo in
+            CropView(photo: photo, initial: album.crop(for: photo.id)) { crop in
+                album.setCrop(crop, for: photo.id)
+            }
         }
         .onAppear {
             current = album.currentID
+        }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            // Every time the app comes to the front, pick up whatever changed in the album.
+            guard phase == .active else { return }
+            if album.reload() { current = album.currentID }
             refresh(silent: true)
         }
         .onChange(of: current, initial: true) { _, id in

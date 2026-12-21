@@ -20,6 +20,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import java.io.File
+import kotlin.coroutines.coroutineContext
 
 class PhotoWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -29,6 +30,7 @@ class PhotoWidget : AppWidgetProvider() {
 
 object WidgetUpdater {
     private const val MAX_PX = 1000
+    private const val MAX_FETCH_PX = 2400
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
 
@@ -38,21 +40,48 @@ object WidgetUpdater {
     fun show(context: Context, photo: Photo) {
         val app = context.applicationContext
         job?.cancel()
-        job = scope.launch {
-            val request = ImageRequest.Builder(app)
-                .data(photo.sized(MAX_PX))
-                .size(MAX_PX)
-                .allowHardware(false)
-                .build()
-            val bitmap = (app.imageLoader.execute(request).drawable as? BitmapDrawable)?.bitmap
-                ?: return@launch
-            ensureActive()
-            val tmp = File(app.filesDir, "widget.tmp")
-            tmp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-            ensureActive()
-            tmp.renameTo(imageFile(app))
-            push(app)
-        }
+        job = scope.launch { render(app, photo) }
+    }
+
+    /** Downloads [photo] and draws it on the widget, finishing before it returns. */
+    suspend fun render(context: Context, photo: Photo) {
+        val app = context.applicationContext
+        val crop = CropStore(app).get(photo.id)
+        // A cropped photo is fetched larger, so the part that is kept stays sharp.
+        val px = if (crop == null) MAX_PX
+        else (MAX_PX / maxOf(crop.width, crop.height, 0.01f)).toInt().coerceAtMost(MAX_FETCH_PX)
+        val request = ImageRequest.Builder(app)
+            .data(photo.sized(px))
+            .size(px)
+            .allowHardware(false)
+            .build()
+        val whole = (app.imageLoader.execute(request).drawable as? BitmapDrawable)?.bitmap ?: return
+        coroutineContext.ensureActive()
+        val bitmap = if (crop == null) whole else cut(whole, crop)
+        val tmp = File(app.filesDir, "widget.tmp")
+        tmp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        coroutineContext.ensureActive()
+        tmp.renameTo(imageFile(app))
+        push(app)
+    }
+
+    private fun cut(whole: Bitmap, crop: Crop): Bitmap {
+        val x = (crop.left * whole.width).toInt().coerceIn(0, whole.width - 1)
+        val y = (crop.top * whole.height).toInt().coerceIn(0, whole.height - 1)
+        val w = (crop.width * whole.width).toInt().coerceIn(1, whole.width - x)
+        val h = (crop.height * whole.height).toInt().coerceIn(1, whole.height - y)
+        return Bitmap.createBitmap(whole, x, y, w, h)
+    }
+
+    /** Width divided by height of the widget on the home screen, or 1 if none is placed. */
+    fun aspect(context: Context): Float {
+        val manager = AppWidgetManager.getInstance(context)
+        val id = manager.getAppWidgetIds(ComponentName(context, PhotoWidget::class.java)).firstOrNull() ?: return 1f
+        val options = manager.getAppWidgetOptions(id)
+        // In portrait a widget is its minimum width by its maximum height.
+        val w = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+        val h = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+        return if (w > 0 && h > 0) (w.toFloat() / h).coerceIn(0.4f, 2.5f) else 1f
     }
 
     fun clear(context: Context) {

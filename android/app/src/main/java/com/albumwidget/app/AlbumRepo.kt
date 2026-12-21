@@ -23,8 +23,19 @@ class AlbumRepo(context: Context) {
     val albumUrl: String? get() = prefs.getString("albumUrl", null)
     val albumTitle: String? get() = prefs.getString("albumTitle", null)
 
+    /** How often to look for new photos in the background, in hours. 0 turns it off. */
+    var syncHours: Int
+        get() = prefs.getInt("syncHours", 1)
+        set(value) = prefs.edit().putInt("syncHours", value).apply()
+
     var photos: List<Photo> = readList()
         private set
+
+    /** Picks up a photo list that a background check saved since this was created. */
+    fun reload(): List<Photo> {
+        photos = readList()
+        return photos
+    }
 
     fun currentIndex(): Int {
         if (photos.isEmpty()) return 0
@@ -40,7 +51,7 @@ class AlbumRepo(context: Context) {
     }
 
     fun clear() {
-        prefs.edit().clear().apply()
+        prefs.edit().remove("albumUrl").remove("albumTitle").remove("currentId").remove("currentIndex").apply()
         listFile.delete()
         photos = emptyList()
     }

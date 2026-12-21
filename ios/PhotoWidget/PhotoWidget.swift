@@ -17,9 +17,16 @@ struct PhotoProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<PhotoEntry>) -> Void) {
-        // The app reloads the widget whenever the user lands on a new photo,
-        // so the widget never needs to refresh on its own.
-        completion(Timeline(entries: [current()], policy: .never))
+        // The app reloads the widget whenever the user lands on a new photo. On top of
+        // that, the widget looks for new album photos itself at the pace chosen in the app.
+        Task {
+            await AlbumStore.checkIfDue()
+            if let next = AlbumStore.nextCheck {
+                completion(Timeline(entries: [current()], policy: .after(next)))
+            } else {
+                completion(Timeline(entries: [current()], policy: .never))
+            }
+        }
     }
 
     private func current() -> PhotoEntry {
