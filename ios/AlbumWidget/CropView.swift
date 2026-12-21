@@ -145,7 +145,11 @@ struct CropView: View {
 
     /// The shape of the widget on the Home Screen, or square if none is placed.
     private static func widgetAspect() async -> CGFloat {
-        let placed = (try? await WidgetCenter.shared.currentConfigurations()) ?? []
+        let placed: [WidgetInfo] = await withCheckedContinuation { done in
+            WidgetCenter.shared.getCurrentConfigurations { result in
+                done.resume(returning: (try? result.get()) ?? [])
+            }
+        }
         switch placed.first(where: { $0.kind == Shared.widgetKind })?.family {
         case .systemMedium: return 2.13
         case .systemLarge: return 0.95
