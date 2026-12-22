@@ -1,6 +1,8 @@
 package com.albumwidget.app
 
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
@@ -51,6 +53,24 @@ class MainActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, back)
         SyncJob.schedule(this, repo.syncHours)
         if (repo.albumUrl == null || repo.photos.isEmpty()) showSetup() else showViewer()
+        showLastCrash()
+    }
+
+    /** If the app closed by itself last time, shows what went wrong so it can be passed on. */
+    private fun showLastCrash() {
+        val file = App.crashFile(this)
+        val report = runCatching { file.readText() }.getOrNull()?.take(6000) ?: return
+        file.delete()
+        AlertDialog.Builder(this)
+            .setTitle("The app closed unexpectedly last time")
+            .setMessage("Tap Copy and paste this to whoever is fixing the app.\n\n$report")
+            .setPositiveButton("Copy") { _, _ ->
+                getSystemService(ClipboardManager::class.java)
+                    .setPrimaryClip(ClipData.newPlainText("Album Widget error", report))
+                toast("Copied")
+            }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     override fun onStart() {
@@ -191,7 +211,7 @@ class MainActivity : ComponentActivity() {
 
     private fun showMenu() {
         AlertDialog.Builder(this)
-            .setTitle(repo.albumTitle ?: "Album")
+            .setTitle("${repo.albumTitle ?: "Album"}  ·  v${App.version(this)}")
             .setItems(
                 arrayOf(
                     "Crop for widget",
