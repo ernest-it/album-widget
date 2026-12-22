@@ -40,7 +40,7 @@ object WidgetUpdater {
     fun show(context: Context, photo: Photo) {
         val app = context.applicationContext
         job?.cancel()
-        job = scope.launch { render(app, photo) }
+        job = scope.launch { runCatching { render(app, photo) } }
     }
 
     /** Downloads [photo] and draws it on the widget, finishing before it returns. */

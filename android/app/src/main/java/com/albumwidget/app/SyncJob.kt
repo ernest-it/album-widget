@@ -35,6 +35,11 @@ class SyncJob : JobService() {
 
         /** Turns the background check on at the chosen pace, or off when [hours] is 0. */
         fun schedule(context: Context, hours: Int) {
+            // The background check is an extra; a phone that refuses it must still open the app.
+            runCatching { scheduleOrThrow(context, hours) }
+        }
+
+        private fun scheduleOrThrow(context: Context, hours: Int) {
             val scheduler = context.getSystemService(JobScheduler::class.java)
             if (hours <= 0) {
                 scheduler.cancel(JOB_ID)
