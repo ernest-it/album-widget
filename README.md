@@ -6,7 +6,8 @@ the album; the widget keeps showing whichever photo you were on when you left.
 - `android/` is the Android app (Kotlin). Build with `./gradlew assembleDebug`.
 - `ios/` is the iPhone app and widget (SwiftUI + WidgetKit). The Xcode project is
   generated from `ios/project.yml` with XcodeGen.
-- `.github/workflows/build.yml` builds both on every push to `main`.
+- `.github/workflows/build.yml` builds both on every push to `main`, and publishes
+  a release when the version number in `android/app/build.gradle.kts` is new.
 
 ## Setup in the app
 

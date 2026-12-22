@@ -50,3 +50,29 @@ jobs:
         with:
           name: AlbumWidget-Android
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+  # Publishes a release with both apps whenever main carries a version that has none yet.
+  release:
+    needs: [ios, android]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+      - name: Publish release if this version is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(grep -oP 'versionName = "\K[^"]+' android/app/build.gradle.kts)
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "Release v$version already exists."
+            exit 0
+          fi
+          cp out/AlbumWidget-Android/app-debug.apk "AlbumWidget-$version.apk"
+          cp out/AlbumWidget-iOS-unsigned/AlbumWidget-unsigned.ipa "AlbumWidget-$version-unsigned.ipa"
+          gh release create "v$version" --target "$GITHUB_SHA" --title "Album Widget $version" \
+            --generate-notes "AlbumWidget-$version.apk" "AlbumWidget-$version-unsigned.ipa"
