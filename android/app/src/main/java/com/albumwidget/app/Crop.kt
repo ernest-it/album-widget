@@ -52,7 +52,7 @@ class CropView(
     private var lastY = 0f
     private var dragging = false
 
-    private val matrix = Matrix()
+    private val photoMatrix = Matrix()
     private val photoPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val dimPaint = Paint().apply { color = 0xB0000000.toInt() }
     private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -63,7 +63,7 @@ class CropView(
 
     private val pinch = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScale(detector: ScaleGestureDetector): Boolean {
-            val next = (scale * detector.scaleFactor).coerceIn(minScale, minScale * 8)
+            val next = maxOf(minOf(scale * detector.scaleFactor, minScale * 8), minScale)
             // Keep the point under the fingers where it is while zooming.
             tx = detector.focusX - (detector.focusX - tx) * (next / scale)
             ty = detector.focusY - (detector.focusY - ty) * (next / scale)
@@ -101,7 +101,7 @@ class CropView(
         } else {
             // Show the saved crop, centred, even if the widget's shape changed since.
             scale = maxOf(frameW / (initial.width * bitmap.width), frameH / (initial.height * bitmap.height))
-                .coerceIn(minScale, minScale * 8)
+                .let { maxOf(minOf(it, minScale * 8), minScale) }
             tx = frame.centerX() - (initial.left + initial.width / 2) * bitmap.width * scale
             ty = frame.centerY() - (initial.top + initial.height / 2) * bitmap.height * scale
             settle()
@@ -110,8 +110,10 @@ class CropView(
 
     /** Stops the photo from leaving a gap inside the frame. */
     private fun settle() {
-        tx = tx.coerceIn(frame.right - bitmap.width * scale, frame.left)
-        ty = ty.coerceIn(frame.bottom - bitmap.height * scale, frame.top)
+        // Not coerceIn: when the photo exactly fills the frame, rounding can put the lower
+        // limit a hair above the upper one, and coerceIn throws on that.
+        tx = maxOf(minOf(tx, frame.left), frame.right - bitmap.width * scale)
+        ty = maxOf(minOf(ty, frame.top), frame.bottom - bitmap.height * scale)
         invalidate()
     }
 
@@ -139,9 +141,9 @@ class CropView(
     }
 
     override fun onDraw(canvas: Canvas) {
-        matrix.setScale(scale, scale)
-        matrix.postTranslate(tx, ty)
-        canvas.drawBitmap(bitmap, matrix, photoPaint)
+        photoMatrix.setScale(scale, scale)
+        photoMatrix.postTranslate(tx, ty)
+        canvas.drawBitmap(bitmap, photoMatrix, photoPaint)
         val w = width.toFloat()
         val h = height.toFloat()
         canvas.drawRect(0f, 0f, w, frame.top, dimPaint)
